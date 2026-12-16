@@ -11,9 +11,10 @@ import (
 var detailQuery string
 
 type activityDetail struct {
-	user, sport, id int64
-	name            string
-	values          [18]pgtype.Float8
+	user, id string
+	sport    int64
+	name     string
+	values   [18]pgtype.Float8
 }
 
 var detailLabels = []string{"user_id", "sport_id", "activity_id"}

@@ -53,10 +53,10 @@ func requireMetric(t *testing.T, families []*dto.MetricFamily, name string, labe
 }
 
 func TestPerUserAndSportMetrics(t *testing.T) {
-	s := snapshot{users: []int64{1, 2, 3}, stats: []activityStats{
-		{user: 1, sport: 1, period: "all", activities: 2, distance: 12000, duration: 600, last: 123, elevation: pgtype.Float8{Float64: 100, Valid: true}, energy: pgtype.Float8{Float64: 418400, Valid: true}},
-		{user: 1, sport: 2, period: "all", activities: 1, distance: 5000, duration: 300, last: 456},
-		{user: 2, sport: 1, period: "all", activities: 1, distance: 8000, duration: 400, last: 789},
+	s := snapshot{users: []string{"1", "2", "3"}, stats: []activityStats{
+		{user: "1", sport: 1, period: "all", activities: 2, distance: 12000, duration: 600, last: 123, elevation: pgtype.Float8{Float64: 100, Valid: true}, energy: pgtype.Float8{Float64: 418400, Valid: true}},
+		{user: "1", sport: 2, period: "all", activities: 1, distance: 5000, duration: 300, last: 456},
+		{user: "2", sport: 1, period: "all", activities: 1, distance: 8000, duration: 400, last: 789},
 	}}
 	families := gather(t, s, 100)
 	for _, tc := range []struct {
@@ -80,9 +80,9 @@ func TestPerUserAndSportMetrics(t *testing.T) {
 
 func TestBudgetAndInvalidValuesOmitAllBusinessMetrics(t *testing.T) {
 	for _, s := range []snapshot{
-		{users: []int64{1, 2, 3}},
-		{stats: []activityStats{{user: 1, sport: 1, period: "all", distance: math.Inf(1)}}},
-		{stats: []activityStats{{user: 1, sport: 1, period: "all", distance: math.NaN()}}},
+		{users: []string{"1", "2", "3"}},
+		{stats: []activityStats{{user: "1", sport: 1, period: "all", distance: math.Inf(1)}}},
+		{stats: []activityStats{{user: "1", sport: 1, period: "all", distance: math.NaN()}}},
 	} {
 		families := gather(t, s, 2)
 		requireMetric(t, families, "endurain_up", nil, 0)

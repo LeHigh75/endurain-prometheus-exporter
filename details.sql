@@ -1,4 +1,4 @@
-SELECT user_id, activity_type, id, coalesce(name, ''),
+SELECT user_id::text, activity_type, id::text, coalesce(name, ''),
     distance::double precision,
     total_timer_time::double precision,
     total_elapsed_time::double precision,
@@ -19,5 +19,5 @@ SELECT user_id, activity_type, id, coalesce(name, ''),
     pace::double precision
 FROM public.activities
 WHERE NOT is_hidden
-ORDER BY user_id, id
+ORDER BY activities.user_id, activities.id
 LIMIT $1;

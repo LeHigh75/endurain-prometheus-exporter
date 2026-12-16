@@ -2,7 +2,7 @@
 
 A Go exporter that reads [Endurain](https://github.com/endurain-project/endurain)'s PostgreSQL database using a dedicated read-only account. It exposes activity statistics **per user and sport** at `/metrics` for Prometheus and Grafana.
 
-Compatible schemas verified on **Endurain v0.19.4 and v0.20.1 with PostgreSQL 18**. Hidden activities are excluded; private activities are included. User names, emails and GPS tracks are not exported. Optional activity details include activity titles.
+Supports integer IDs (Endurain v0.19.4 and v0.20.1) and UUIDs (v0.22.0) on **PostgreSQL 18**. Hidden activities are excluded and private activities are included. User names, emails and GPS tracks are not exported. Optional activity details include activity titles.
 
 ## Port
 
@@ -38,6 +38,17 @@ Set the account's password interactively in `psql`:
 ```
 
 For a repeatable permissions setup, use [sql/grants.sql](sql/grants.sql).
+
+**Upgrading to UUIDs** replaces ID columns and can remove their column grants (`postgres_42501`). Restore the following permissions after the migration, then verify `endurain_up == 1`.
+
+```sql
+GRANT SELECT (id) ON public.users TO endurain_exporter;
+GRANT SELECT (user_id) ON public.activities TO endurain_exporter;
+-- Only with ACTIVITY_DETAILS=true
+GRANT SELECT (id) ON public.activities TO endurain_exporter;
+```
+
+UUIDs appear in `user_id` and `activity_id` as new Prometheus series. Update any dashboard filters pinned to numeric IDs.
 
 ## Run with Docker
 

@@ -22,14 +22,15 @@ var activityQuery string
 var errSeriesBudget = errors.New("series budget exceeded")
 
 type activityStats struct {
-	user, sport                          int64
+	user                                 string
+	sport                                int64
 	period                               string
 	activities, distance, duration, last float64
 	elevation, energy                    pgtype.Float8
 }
 
 type snapshot struct {
-	users   []int64
+	users   []string
 	stats   []activityStats
 	details []activityDetail
 }
@@ -59,11 +60,11 @@ func readSnapshot(ctx context.Context, pool *pgxpool.Pool, maxSeries int, activi
 		defer cancel()
 		_ = tx.Rollback(cleanup)
 	}()
-	rows, err := tx.Query(ctx, "SELECT id FROM public.users ORDER BY id LIMIT $1", maxSeries+1)
+	rows, err := tx.Query(ctx, "SELECT u.id::text FROM public.users AS u ORDER BY u.id LIMIT $1", maxSeries+1)
 	if err != nil {
 		return result, err
 	}
-	result.users, err = pgx.CollectRows(rows, pgx.RowTo[int64])
+	result.users, err = pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
 		return result, err
 	}
@@ -137,12 +138,12 @@ func businessMetrics(s snapshot, maxSeries int) ([]prometheus.Metric, error) {
 		return nil
 	}
 	for _, user := range s.users {
-		if err := add(userDesc, 1, strconv.FormatInt(user, 10)); err != nil {
+		if err := add(userDesc, 1, user); err != nil {
 			return nil, err
 		}
 	}
 	for _, row := range s.stats {
-		user, sport := strconv.FormatInt(row.user, 10), strconv.FormatInt(row.sport, 10)
+		user, sport := row.user, strconv.FormatInt(row.sport, 10)
 		values := []pgtype.Float8{{Float64: row.activities, Valid: true}, {Float64: row.distance, Valid: true}, {Float64: row.duration, Valid: true}, row.elevation, row.energy}
 		for i, value := range values {
 			if value.Valid {
@@ -158,7 +159,7 @@ func businessMetrics(s snapshot, maxSeries int) ([]prometheus.Metric, error) {
 		}
 	}
 	for _, row := range s.details {
-		labels := []string{strconv.FormatInt(row.user, 10), strconv.FormatInt(row.sport, 10), strconv.FormatInt(row.id, 10)}
+		labels := []string{row.user, strconv.FormatInt(row.sport, 10), row.id}
 		if err := add(detailInfoDesc, 1, append(labels, row.name)...); err != nil {
 			return nil, err
 		}
