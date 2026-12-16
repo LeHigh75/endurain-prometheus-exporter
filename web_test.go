@@ -97,7 +97,7 @@ func TestToolkitTLSBasicAuthAndReload(t *testing.T) {
 	replaceWebConfig(t, file, configFor("demo-first-password"))
 	c := testConfig()
 	var calls atomic.Int64
-	handler := newHandler(c, func(context.Context) (snapshot, error) { calls.Add(1); return snapshot{users: []int64{1}}, nil })
+	handler := newHandler(c, func(context.Context) (snapshot, error) { calls.Add(1); return snapshot{users: []string{"1"}}, nil })
 	address := startTestWeb(t, file, handler)
 	client := &http.Client{Timeout: time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}}}
 	t.Cleanup(client.CloseIdleConnections)

@@ -96,13 +96,13 @@ func TestPostgres(t *testing.T) {
 				t.Fatal("incomplete energy was exposed as a complete total")
 			}
 		}
-		totals := map[int64]float64{}
+		totals := map[string]float64{}
 		for _, row := range s.stats {
 			if row.period == "all" {
 				totals[row.user] += row.distance
 			}
 		}
-		if totals[1] != 18000 || totals[2] != 8000 || totals[3] != 0 {
+		if totals["1"] != 18000 || totals["2"] != 8000 || totals["3"] != 0 {
 			t.Fatalf("incorrect per-user totals: %v", totals)
 		}
 	})
@@ -127,10 +127,10 @@ func TestPostgres(t *testing.T) {
 			requireMetric(t, families, "endurain_activity_detail_"+name, labels, want)
 		}
 		for _, row := range details.details {
-			if row.id == 1 && (row.values[3].Float64 != float64(now.Add(-24*time.Hour).UnixMicro())/1e6 || row.values[4].Float64-row.values[3].Float64 != 900) {
+			if row.id == "1" && (row.values[3].Float64 != float64(now.Add(-24*time.Hour).UnixMicro())/1e6 || row.values[4].Float64-row.values[3].Float64 != 900) {
 				t.Fatal("activity timestamps changed")
 			}
-			if row.id == 5 {
+			if row.id == "5" {
 				t.Fatal("hidden activity escaped filter")
 			}
 		}
@@ -288,5 +288,61 @@ func TestPostgres(t *testing.T) {
 		if _, err := readSnapshot(ctx, pool, 1, false); !errors.Is(err, errSeriesBudget) {
 			t.Fatal("SQL result budget not enforced")
 		}
+	})
+
+	t.Run("uuid_column_replacement_and_grant_recovery", func(t *testing.T) {
+		// Replacing the ID columns leaves the original grants on the old columns.
+		if _, err := admin.Exec(ctx, `
+			ALTER TABLE users RENAME COLUMN id TO old_id;
+			ALTER TABLE activities RENAME COLUMN id TO old_id;
+			ALTER TABLE activities RENAME COLUMN user_id TO old_user_id;
+			ALTER TABLE users ADD COLUMN id uuid DEFAULT gen_random_uuid();
+			ALTER TABLE activities ADD COLUMN id uuid DEFAULT gen_random_uuid(), ADD COLUMN user_id uuid;
+			UPDATE activities a SET user_id=u.id FROM users u WHERE u.old_id=a.old_user_id;`); err != nil {
+			t.Fatal(err)
+		}
+		defer func() {
+			if _, err := admin.Exec(ctx, `
+				ALTER TABLE activities DROP COLUMN id, DROP COLUMN user_id;
+				ALTER TABLE users DROP COLUMN id;
+				ALTER TABLE users RENAME COLUMN old_id TO id;
+				ALTER TABLE activities RENAME COLUMN old_id TO id;
+				ALTER TABLE activities RENAME COLUMN old_user_id TO user_id;`); err != nil {
+				t.Fatal(err)
+			}
+		}()
+		assertDenied := func(details bool) {
+			t.Helper()
+			_, err := readSnapshot(ctx, pool, c.maxSeries, details)
+			var pgErr *pgconn.PgError
+			if !errors.As(err, &pgErr) || pgErr.Code != "42501" {
+				t.Fatalf("expected missing ID permission, got %v", err)
+			}
+		}
+		assertDenied(false)
+		if _, err := admin.Exec(ctx, `
+			GRANT SELECT (id) ON users TO endurain_exporter;
+			GRANT SELECT (user_id) ON activities TO endurain_exporter;`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := load(ctx); err != nil {
+			t.Fatal(err)
+		}
+		assertDenied(true)
+		if _, err := admin.Exec(ctx, "GRANT SELECT (id) ON activities TO endurain_exporter"); err != nil {
+			t.Fatal(err)
+		}
+		var user, activity string
+		if err := admin.QueryRow(ctx, "SELECT user_id::text, id::text FROM activities WHERE old_id=1").Scan(&user, &activity); err != nil {
+			t.Fatal(err)
+		}
+		s, err := readSnapshot(ctx, pool, c.maxSeries, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		families := gather(t, s, c.maxSeries)
+		requireMetric(t, families, "endurain_user_info", map[string]string{"user_id": user}, 1)
+		requireMetric(t, families, "endurain_activities", map[string]string{"user_id": user, "sport_id": "1", "period": "all"}, 2)
+		requireMetric(t, families, "endurain_activity_detail_distance_meters", map[string]string{"user_id": user, "sport_id": "1", "activity_id": activity}, 12000)
 	})
 }

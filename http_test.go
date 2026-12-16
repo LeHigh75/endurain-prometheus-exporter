@@ -28,7 +28,7 @@ func TestEndpointsWithoutBuiltinAuthentication(t *testing.T) {
 	var calls int
 	handler := newHandler(c, func(context.Context) (snapshot, error) {
 		calls++
-		return snapshot{users: []int64{1}}, nil
+		return snapshot{users: []string{"1"}}, nil
 	})
 	for _, path := range []string{"/metrics", "/readyz"} {
 		for _, header := range []string{"", "Bearer wrong", "Basic external-proxy-auth"} {
@@ -68,7 +68,7 @@ func TestHealthAndMethods(t *testing.T) {
 
 func TestFailedCollectionOmitsBusinessMetrics(t *testing.T) {
 	for _, failure := range []error{errors.New("sensitive connection details"), errSeriesBudget} {
-		handler := newHandler(testConfig(), func(context.Context) (snapshot, error) { return snapshot{users: []int64{1}}, failure })
+		handler := newHandler(testConfig(), func(context.Context) (snapshot, error) { return snapshot{users: []string{"1"}}, failure })
 		w := scrape(handler, "/metrics", "")
 		if w.Code != 200 || !strings.Contains(w.Body.String(), "endurain_up 0") || strings.Contains(w.Body.String(), "endurain_user_info") || strings.Contains(w.Body.String(), "sensitive") {
 			t.Fatal("invalid error exposition")
@@ -101,7 +101,7 @@ func TestConsecutiveScrapesDoNotRetainDeletedUsers(t *testing.T) {
 	handler := newHandler(testConfig(), func(context.Context) (snapshot, error) {
 		calls++
 		if calls == 1 {
-			return snapshot{users: []int64{1}}, nil
+			return snapshot{users: []string{"1"}}, nil
 		}
 		return snapshot{}, nil
 	})
@@ -114,7 +114,7 @@ func TestConsecutiveScrapesDoNotRetainDeletedUsers(t *testing.T) {
 
 func TestConcurrentScrapes(t *testing.T) {
 	var calls atomic.Int64
-	handler := newHandler(testConfig(), func(context.Context) (snapshot, error) { calls.Add(1); return snapshot{users: []int64{1, 2}}, nil })
+	handler := newHandler(testConfig(), func(context.Context) (snapshot, error) { calls.Add(1); return snapshot{users: []string{"1", "2"}}, nil })
 	var wg sync.WaitGroup
 	for range 20 {
 		wg.Go(func() {

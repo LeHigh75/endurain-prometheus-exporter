@@ -2,7 +2,7 @@ WITH periods(name, days) AS (
     VALUES ('all', NULL::integer), ('7d', 7), ('30d', 30)
 )
 SELECT
-    a.user_id,
+    a.user_id::text,
     a.activity_type,
     p.name,
     count(*) FILTER (WHERE w.included)::double precision,

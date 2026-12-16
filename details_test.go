@@ -3,6 +3,7 @@ package main
 import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"math"
+	"strconv"
 	"testing"
 )
 
@@ -10,11 +11,11 @@ func TestActivityDetails(t *testing.T) {
 	if len(detailDescs) != len((activityDetail{}).values) {
 		t.Fatal("detail SQL values and descriptors do not match")
 	}
-	row := activityDetail{user: 1, sport: 4, id: 12, name: "Synthetic ride"}
+	row := activityDetail{user: "1", sport: 4, id: "12", name: "Synthetic ride"}
 	for i := range row.values {
 		row.values[i] = pgtype.Float8{Float64: float64(i), Valid: true}
 	}
-	other := activityDetail{user: 2, sport: 4, id: 13, name: ""}
+	other := activityDetail{user: "2", sport: 4, id: "13", name: ""}
 	other.values[0] = pgtype.Float8{Float64: 500, Valid: true}
 	families := gather(t, snapshot{details: []activityDetail{row, other}}, 100)
 	labels := map[string]string{"user_id": "1", "sport_id": "4", "activity_id": "12"}
@@ -29,14 +30,14 @@ func TestActivityDetails(t *testing.T) {
 	}
 	for _, bad := range []float64{math.NaN(), math.Inf(1)} {
 		row.values[5] = pgtype.Float8{Float64: bad, Valid: true}
-		failed := gather(t, snapshot{users: []int64{1}, details: []activityDetail{row}}, 100)
+		failed := gather(t, snapshot{users: []string{"1"}, details: []activityDetail{row}}, 100)
 		requireMetric(t, failed, "endurain_up", nil, 0)
 		if len(failed) != 2 {
 			t.Fatal("partial details escaped a failed collection")
 		}
 	}
 	row.values[5] = pgtype.Float8{}
-	failed := gather(t, snapshot{users: []int64{1}, details: []activityDetail{row}}, 2)
+	failed := gather(t, snapshot{users: []string{"1"}, details: []activityDetail{row}}, 2)
 	requireMetric(t, failed, "endurain_up", nil, 0)
 	if len(failed) != 2 {
 		t.Fatal("details bypassed shared series budget")
@@ -46,10 +47,10 @@ func TestActivityDetails(t *testing.T) {
 func TestActivityDetailsSeriesBudgetAtScale(t *testing.T) {
 	s := snapshot{}
 	for user := int64(1); user <= 50; user++ {
-		s.users = append(s.users, user)
+		s.users = append(s.users, strconv.FormatInt(user, 10))
 	}
 	for i := int64(0); i < 1000; i++ {
-		row := activityDetail{user: i/20 + 1, sport: i%2 + 1, id: i + 1, name: "Synthetic activity"}
+		row := activityDetail{user: s.users[i/20], sport: i%2 + 1, id: strconv.FormatInt(i+1, 10), name: "Synthetic activity"}
 		for j := range row.values {
 			row.values[j] = pgtype.Float8{Float64: float64(j), Valid: true}
 		}
